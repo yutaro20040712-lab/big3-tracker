@@ -52,14 +52,15 @@
           <label for="login-user-id">登録済みのユーザーID</label>
           <input id="login-user-id" type="text" required pattern="[A-Za-z0-9_\-]{2,32}" placeholder="例: tanaka_01" />
         </div>
+        <p id="login-error" class="form-error hidden"></p>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary" style="width: 100%;">ログインして始める</button>
         </div>
       </form>
 
       <!-- Signup Form -->
-      <form id="signup-form" class="form-grid hidden">
-        <div class="form-group full-width">
+      <form id="signup-form" class="form-grid single hidden">
+        <div class="form-group">
           <label for="onboard-user-id">新しいユーザーID（半角英数字・記号 2〜32文字）</label>
           <input id="onboard-user-id" type="text" required pattern="[A-Za-z0-9_\-]{2,32}" placeholder="例: tanaka_01" />
         </div>
@@ -70,11 +71,8 @@
             <option value="female">女性 (Female)</option>
           </select>
         </div>
-        <div class="form-group">
-          <label for="onboard-bw">現在の体重 (kg)</label>
-          <input id="onboard-bw" type="number" step="0.1" min="25" max="300" required placeholder="例: 74.0" />
-        </div>
-        <div class="form-actions full-width">
+        <p id="signup-error" class="form-error hidden"></p>
+        <div class="form-actions">
           <button type="submit" class="btn btn-primary" style="width: 100%;">このIDで新規登録する</button>
         </div>
       </form>
@@ -97,7 +95,7 @@
 
             <div class="form-group">
               <label for="log-bw">当日の体重 (kg)</label>
-              <input id="log-bw" type="number" step="0.1" min="25" max="300" required />
+              <input id="log-bw" type="number" step="0.1" min="25" max="300" required placeholder="例: 74.0" />
             </div>
 
             <div class="form-group full-width">
@@ -277,10 +275,6 @@
                 <option value="male">男性 (Male)</option>
                 <option value="female">女性 (Female)</option>
               </select>
-            </div>
-            <div class="form-group">
-              <label for="setting-bw">基準体重 (kg)</label>
-              <input id="setting-bw" type="number" step="0.1" min="25" max="300" required />
             </div>
             <button type="submit" class="btn btn-primary">プロフィールを保存 / 切替</button>
           </form>
