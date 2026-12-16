@@ -115,6 +115,11 @@ function switchTab(tabName) {
   }
 }
 
+function selectChartLift(lift) {
+  state.chartLift = lift;
+  els.chartLiftBtns.forEach((b) => b.classList.toggle('active', b.dataset.lift === lift));
+}
+
 function showAuthScreen() {
   state.profile = null;
   state.logs = [];
@@ -152,6 +157,11 @@ async function loadActiveUser() {
     state.logs = await listLogsForUser(profile.user_id);
     const latestBwLog = [...state.logs].reverse().find((l) => l.bodyweight > 0);
     els.logBw.value = latestBwLog ? latestBwLog.bodyweight : '';
+
+    if (state.logs.length && !state.logs.some((l) => l.lift === state.chartLift)) {
+      selectChartLift(state.logs[state.logs.length - 1].lift);
+    }
+
     updatePreview();
     renderChartAndHistory();
   } catch (err) {
@@ -546,6 +556,8 @@ function initEvents() {
       });
       state.logs.push(saved);
       state.logs.sort((a, b) => a.workout_date.localeCompare(b.workout_date));
+      selectChartLift(lift);
+      renderChartAndHistory();
 
       els.extraSetsContainer.innerHTML = '';
       els.logActual1rm.value = '';
