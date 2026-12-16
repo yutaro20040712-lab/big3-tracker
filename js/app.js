@@ -184,7 +184,7 @@ function updatePreview() {
     const est1rm = calculateEstimated1RM(weight, reps, formula, rpe);
     const ipf = bw > 0 ? calculateIPFGL(est1rm, bw, sex, lift) : 0;
     els.previewEst1rm.textContent = `${est1rm.toFixed(1)} kg`;
-    els.previewIpfGl.textContent = ipf > 0 ? `${ipf.toFixed(2)} pt` : '-- pt';
+    els.previewIpfGl.textContent = ipf > 0 ? `${ipf.toFixed(2)} pt` : '体重を入力してください';
   } else {
     els.previewEst1rm.textContent = '-- kg';
     els.previewIpfGl.textContent = '-- pt';
@@ -507,8 +507,8 @@ function initEvents() {
     });
   });
 
-  [els.set1Weight, els.set1Reps, els.set1Rpe, els.logBw].forEach((input) => {
-    input.addEventListener('input', updatePreview);
+  ['input', 'change'].forEach((evt) => {
+    els.logForm.addEventListener(evt, updatePreview);
   });
 
   els.addSetBtn.addEventListener('click', () => addExtraSetRow());
