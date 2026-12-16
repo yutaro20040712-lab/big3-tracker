@@ -7,13 +7,8 @@ import {
   getDefaultFormulaForLift,
 } from './calculations.js';
 import {
-  adminListAllLogs,
-  adminListAllProfiles,
-  adminSignIn,
-  adminSignOut,
   deleteLog,
   getActiveUserId,
-  getAdminSession,
   getProfile,
   getSupabaseConfig,
   insertLog,
@@ -29,20 +24,19 @@ const state = {
   logs: [],
   chartLift: 'squat',
   progressChart: null,
-  adminChart: null,
-  adminAllProfiles: [],
-  adminAllLogs: [],
-  adminSelectedUserId: null,
-  adminSelectedLift: 'squat',
 };
 
 const els = {
   modeBadge: document.getElementById('mode-badge'),
   userPill: document.getElementById('user-pill'),
   userPillText: document.getElementById('user-pill-text'),
+  headerLogoutBtn: document.getElementById('header-logout-btn'),
   toast: document.getElementById('toast'),
   onboardingPanel: document.getElementById('onboarding-panel'),
-  onboardingForm: document.getElementById('onboarding-form'),
+  authModeBtns: document.querySelectorAll('#auth-mode-selector .lift-btn'),
+  loginForm: document.getElementById('login-form'),
+  loginUserId: document.getElementById('login-user-id'),
+  signupForm: document.getElementById('signup-form'),
   onboardUserId: document.getElementById('onboard-user-id'),
   onboardSex: document.getElementById('onboard-sex'),
   onboardBw: document.getElementById('onboard-bw'),
@@ -78,24 +72,6 @@ const els = {
   historyThead: document.getElementById('history-thead'),
   historyTbody: document.getElementById('history-tbody'),
 
-  // Admin tab
-  adminLoginCard: document.getElementById('admin-login-card'),
-  adminDemoHint: document.getElementById('admin-demo-hint'),
-  adminLoginForm: document.getElementById('admin-login-form'),
-  adminEmail: document.getElementById('admin-email'),
-  adminPassword: document.getElementById('admin-password'),
-  adminDashboard: document.getElementById('admin-dashboard'),
-  adminEmailDisplay: document.getElementById('admin-email-display'),
-  adminRefreshBtn: document.getElementById('admin-refresh-btn'),
-  adminExportCsvBtn: document.getElementById('admin-export-csv-btn'),
-  adminLogoutBtn: document.getElementById('admin-logout-btn'),
-  adminUsersTbody: document.getElementById('admin-users-tbody'),
-  adminUserDetail: document.getElementById('admin-user-detail'),
-  adminDetailTitle: document.getElementById('admin-detail-title'),
-  adminLiftBtns: document.querySelectorAll('#admin-lift-selector .lift-btn'),
-  adminCanvas: document.getElementById('admin-chart'),
-  adminDetailTbody: document.getElementById('admin-detail-tbody'),
-
   // Settings tab
   profileForm: document.getElementById('profile-form'),
   settingUserId: document.getElementById('setting-user-id'),
@@ -129,7 +105,6 @@ function updateModeBadge() {
   const sb = isSupabaseMode();
   els.modeBadge.textContent = sb ? 'Supabase接続中' : 'ローカルデモ';
   els.modeBadge.className = `badge ${sb ? 'badge-supabase' : 'badge-demo'}`;
-  els.adminDemoHint.classList.toggle('hidden', sb);
 }
 
 function switchTab(tabName) {
@@ -137,31 +112,37 @@ function switchTab(tabName) {
   els.tabPanels.forEach((panel) => panel.classList.toggle('active', panel.id === `tab-${tabName}`));
   if (tabName === 'chart') {
     renderChartAndHistory();
-  } else if (tabName === 'admin') {
-    refreshAdminView();
   }
+}
+
+function showAuthScreen() {
+  state.profile = null;
+  state.logs = [];
+  document.body.classList.add('auth-required');
+  els.userPill.classList.add('hidden');
+  els.headerLogoutBtn.classList.add('hidden');
+  els.onboardingPanel.classList.remove('hidden');
 }
 
 async function loadActiveUser() {
   const userId = getActiveUserId();
   if (!userId) {
-    state.profile = null;
-    state.logs = [];
-    els.userPill.classList.add('hidden');
-    els.onboardingPanel.classList.remove('hidden');
+    showAuthScreen();
     return;
   }
 
   try {
     const profile = await getProfile(userId);
     if (!profile) {
-      els.onboardUserId.value = userId;
-      els.onboardingPanel.classList.remove('hidden');
+      setActiveUserId('');
+      showAuthScreen();
       return;
     }
     state.profile = profile;
+    document.body.classList.remove('auth-required');
     els.onboardingPanel.classList.add('hidden');
     els.userPill.classList.remove('hidden');
+    els.headerLogoutBtn.classList.remove('hidden');
     els.userPillText.textContent = `ID: ${profile.user_id} (${profile.sex === 'female' ? '女' : '男'} / ${profile.default_bodyweight}kg)`;
 
     // Sync form defaults
@@ -415,134 +396,6 @@ function renderChartAndHistory() {
   }
 }
 
-// --- Admin Dashboard ---
-async function refreshAdminView() {
-  try {
-    const session = await getAdminSession();
-    if (!session) {
-      els.adminLoginCard.classList.remove('hidden');
-      els.adminDashboard.classList.add('hidden');
-      return;
-    }
-    els.adminLoginCard.classList.add('hidden');
-    els.adminDashboard.classList.remove('hidden');
-    els.adminEmailDisplay.textContent = session.email;
-
-    const [profiles, logs] = await Promise.all([adminListAllProfiles(), adminListAllLogs()]);
-    state.adminAllProfiles = profiles;
-    state.adminAllLogs = logs;
-    renderAdminUsersTable();
-    if (state.adminSelectedUserId) {
-      renderAdminUserDetail(state.adminSelectedUserId);
-    }
-  } catch (err) {
-    showToast(`管理者データ取得エラー: ${err.message}`, true);
-  }
-}
-
-function renderAdminUsersTable() {
-  els.adminUsersTbody.innerHTML = '';
-  if (!state.adminAllProfiles.length) {
-    els.adminUsersTbody.innerHTML = `<tr><td colspan="9" class="muted">登録ユーザーがいません。</td></tr>`;
-    return;
-  }
-
-  for (const p of state.adminAllProfiles) {
-    const uLogs = state.adminAllLogs.filter((l) => l.user_id === p.user_id);
-    const latestOf = (lift) => {
-      const list = uLogs.filter((l) => l.lift === lift);
-      return list.length ? `${Number(list[list.length - 1].estimated_1rm).toFixed(1)} kg` : '-';
-    };
-    const bestIpf = uLogs.length
-      ? `${Math.max(...uLogs.map((l) => Number(l.ipf_points))).toFixed(2)} pt`
-      : '-';
-
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td><strong>${escapeHtml(p.user_id)}</strong></td>
-      <td>${p.sex === 'female' ? '女性' : '男性'}</td>
-      <td>${Number(p.default_bodyweight).toFixed(1)} kg</td>
-      <td>${uLogs.length}</td>
-      <td>${latestOf('squat')}</td>
-      <td>${latestOf('bench')}</td>
-      <td>${latestOf('deadlift')}</td>
-      <td>${bestIpf}</td>
-      <td><button type="button" class="btn btn-secondary btn-sm view-user-btn">表示</button></td>
-    `;
-    tr.querySelector('.view-user-btn').addEventListener('click', () => {
-      state.adminSelectedUserId = p.user_id;
-      renderAdminUserDetail(p.user_id);
-    });
-    els.adminUsersTbody.appendChild(tr);
-  }
-}
-
-function renderAdminUserDetail(userId) {
-  els.adminUserDetail.classList.remove('hidden');
-  els.adminDetailTitle.textContent = `ユーザー詳細: ${userId}`;
-
-  const profile = state.adminAllProfiles.find((p) => p.user_id === userId);
-  const uLogs = state.adminAllLogs.filter((l) => l.user_id === userId);
-  const liftLogs =
-    state.adminSelectedLift === 'total'
-      ? buildTotalTimeline(uLogs, profile?.sex || 'male', profile?.default_bodyweight || 70)
-      : uLogs.filter((l) => l.lift === state.adminSelectedLift);
-  state.adminChart = buildDualAxisChart(els.adminCanvas, state.adminChart, liftLogs);
-
-  els.adminDetailTbody.innerHTML = '';
-  const reversed = [...uLogs].reverse();
-  for (const row of reversed) {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td>${row.workout_date}</td>
-      <td>${LIFT_LABELS[row.lift] || row.lift}</td>
-      <td>${row.first_set_weight}kg × ${row.first_set_reps}</td>
-      <td>${Number(row.estimated_1rm).toFixed(1)} kg</td>
-      <td>${row.actual_1rm != null ? `${Number(row.actual_1rm).toFixed(1)} kg` : '-'}</td>
-      <td>${Number(row.ipf_points).toFixed(2)} pt</td>
-      <td>${Number(row.bodyweight).toFixed(1)} kg</td>
-      <td class="muted">${escapeHtml(row.notes || '')}</td>
-    `;
-    els.adminDetailTbody.appendChild(tr);
-  }
-}
-
-function exportAllLogsCsv() {
-  if (!state.adminAllLogs.length) {
-    showToast('出力するデータがありません', true);
-    return;
-  }
-  const headers = [
-    'user_id',
-    'workout_date',
-    'lift',
-    'formula_used',
-    'bodyweight',
-    'first_set_weight',
-    'first_set_reps',
-    'first_set_rpe',
-    'estimated_1rm',
-    'actual_1rm',
-    'ipf_points',
-    'notes',
-  ];
-  const lines = [headers.join(',')];
-  for (const row of state.adminAllLogs) {
-    const vals = headers.map((h) => {
-      const v = row[h] ?? '';
-      return `"${String(v).replace(/"/g, '""')}"`;
-    });
-    lines.push(vals.join(','));
-  }
-  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `big3_logs_${todayStr()}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 function escapeHtml(str) {
   return String(str)
     .replace(/&/g, '&amp;')
@@ -558,23 +411,59 @@ function initEvents() {
   });
 
   els.userPill.addEventListener('click', () => switchTab('settings'));
+  els.headerLogoutBtn.addEventListener('click', () => {
+    setActiveUserId('');
+    showAuthScreen();
+    showToast('ログアウトしました');
+  });
 
-  // Onboarding
-  els.onboardingForm.addEventListener('submit', async (e) => {
+  // Auth mode switch (Login / Signup)
+  els.authModeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      els.authModeBtns.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      const isLogin = btn.dataset.authMode === 'login';
+      els.loginForm.classList.toggle('hidden', !isLogin);
+      els.signupForm.classList.toggle('hidden', isLogin);
+    });
+  });
+
+  // Login
+  els.loginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const userId = els.loginUserId.value.trim();
+    try {
+      const existing = await getProfile(userId);
+      if (!existing) {
+        showToast(`ID「${userId}」は見つかりません。「新規登録」から作成してください。`, true);
+        return;
+      }
+      setActiveUserId(userId);
+      els.loginUserId.value = '';
+      await loadActiveUser();
+      showToast(`「${userId}」でログインしました`);
+    } catch (err) {
+      showToast(`ログインエラー: ${err.message}`, true);
+    }
+  });
+
+  // Signup
+  els.signupForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const userId = els.onboardUserId.value.trim();
     const sex = els.onboardSex.value;
     const bw = Number(els.onboardBw.value);
     try {
       const existing = await getProfile(userId);
-      if (!existing) {
-        await upsertProfile({ user_id: userId, sex, default_bodyweight: bw });
-        showToast(`ID「${userId}」を作成しました`);
-      } else {
-        showToast(`ID「${userId}」のデータを読み込みました`);
+      if (existing) {
+        showToast(`ID「${userId}」はすでに使われています。「ログイン」から入ってください。`, true);
+        return;
       }
+      await upsertProfile({ user_id: userId, sex, default_bodyweight: bw });
       setActiveUserId(userId);
+      els.onboardUserId.value = '';
       await loadActiveUser();
+      showToast(`ID「${userId}」を新規登録しました`);
     } catch (err) {
       showToast(`登録エラー: ${err.message}`, true);
     }
@@ -656,39 +545,6 @@ function initEvents() {
       btn.classList.add('active');
       state.chartLift = btn.dataset.lift;
       renderChartAndHistory();
-    });
-  });
-
-  // Admin
-  els.adminLoginForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try {
-      await adminSignIn(els.adminEmail.value.trim(), els.adminPassword.value);
-      els.adminPassword.value = '';
-      showToast('管理者としてログインしました');
-      await refreshAdminView();
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  });
-
-  els.adminLogoutBtn.addEventListener('click', async () => {
-    await adminSignOut();
-    showToast('ログアウトしました');
-    await refreshAdminView();
-  });
-
-  els.adminRefreshBtn.addEventListener('click', refreshAdminView);
-  els.adminExportCsvBtn.addEventListener('click', exportAllLogsCsv);
-
-  els.adminLiftBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      els.adminLiftBtns.forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      state.adminSelectedLift = btn.dataset.lift;
-      if (state.adminSelectedUserId) {
-        renderAdminUserDetail(state.adminSelectedUserId);
-      }
     });
   });
 
