@@ -510,6 +510,11 @@ th {
   display: none !important;
 }
 
+body.auth-required .main-nav,
+body.auth-required .tab-panel {
+  display: none !important;
+}
+
 .toast {
   position: fixed;
   bottom: 1.25rem;
