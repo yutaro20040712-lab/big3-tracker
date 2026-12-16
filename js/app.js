@@ -36,10 +36,11 @@ const els = {
   authModeBtns: document.querySelectorAll('#auth-mode-selector .lift-btn'),
   loginForm: document.getElementById('login-form'),
   loginUserId: document.getElementById('login-user-id'),
+  loginError: document.getElementById('login-error'),
   signupForm: document.getElementById('signup-form'),
   onboardUserId: document.getElementById('onboard-user-id'),
   onboardSex: document.getElementById('onboard-sex'),
-  onboardBw: document.getElementById('onboard-bw'),
+  signupError: document.getElementById('signup-error'),
 
   navBtns: document.querySelectorAll('.nav-btn'),
   tabPanels: document.querySelectorAll('.tab-panel'),
@@ -76,7 +77,6 @@ const els = {
   profileForm: document.getElementById('profile-form'),
   settingUserId: document.getElementById('setting-user-id'),
   settingSex: document.getElementById('setting-sex'),
-  settingBw: document.getElementById('setting-bw'),
   seedDemoBtn: document.getElementById('seed-demo-btn'),
   supabaseLockedNote: document.getElementById('supabase-locked-note'),
   supabaseManualDesc: document.getElementById('supabase-manual-desc'),
@@ -143,15 +143,15 @@ async function loadActiveUser() {
     els.onboardingPanel.classList.add('hidden');
     els.userPill.classList.remove('hidden');
     els.headerLogoutBtn.classList.remove('hidden');
-    els.userPillText.textContent = `ID: ${profile.user_id} (${profile.sex === 'female' ? '女' : '男'} / ${profile.default_bodyweight}kg)`;
+    els.userPillText.textContent = `ID: ${profile.user_id} (${profile.sex === 'female' ? '女' : '男'})`;
 
     // Sync form defaults
-    els.logBw.value = profile.default_bodyweight;
     els.settingUserId.value = profile.user_id;
     els.settingSex.value = profile.sex;
-    els.settingBw.value = profile.default_bodyweight;
 
     state.logs = await listLogsForUser(profile.user_id);
+    const latestBwLog = [...state.logs].reverse().find((l) => l.bodyweight > 0);
+    els.logBw.value = latestBwLog ? latestBwLog.bodyweight : '';
     updatePreview();
     renderChartAndHistory();
   } catch (err) {
@@ -167,7 +167,7 @@ function updatePreview() {
   const weight = Number(els.set1Weight.value);
   const reps = Number(els.set1Reps.value);
   const rpe = els.set1Rpe.value ? Number(els.set1Rpe.value) : null;
-  const bw = Number(els.logBw.value) || state.profile?.default_bodyweight || 0;
+  const bw = Number(els.logBw.value) || 0;
   const sex = state.profile?.sex || 'male';
 
   if (weight > 0 && reps >= 1) {
@@ -425,17 +425,26 @@ function initEvents() {
       const isLogin = btn.dataset.authMode === 'login';
       els.loginForm.classList.toggle('hidden', !isLogin);
       els.signupForm.classList.toggle('hidden', isLogin);
+      els.loginError.classList.add('hidden');
+      els.signupError.classList.add('hidden');
     });
   });
+
+  els.loginUserId.addEventListener('input', () => els.loginError.classList.add('hidden'));
+  els.onboardUserId.addEventListener('input', () => els.signupError.classList.add('hidden'));
 
   // Login
   els.loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    els.loginError.classList.add('hidden');
     const userId = els.loginUserId.value.trim();
     try {
       const existing = await getProfile(userId);
       if (!existing) {
-        showToast(`ID「${userId}」は見つかりません。「新規登録」から作成してください。`, true);
+        const msg = `ID「${userId}」は見つかりません。「新規登録」から作成してください。`;
+        els.loginError.textContent = msg;
+        els.loginError.classList.remove('hidden');
+        showToast(msg, true);
         return;
       }
       setActiveUserId(userId);
@@ -450,22 +459,31 @@ function initEvents() {
   // Signup
   els.signupForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    els.signupError.classList.add('hidden');
     const userId = els.onboardUserId.value.trim();
     const sex = els.onboardSex.value;
-    const bw = Number(els.onboardBw.value);
     try {
       const existing = await getProfile(userId);
       if (existing) {
-        showToast(`ID「${userId}」はすでに使われています。「ログイン」から入ってください。`, true);
+        const msg = `ID「${userId}」はすでに使われています。別のIDを入力するか「ログイン」をお使いください。`;
+        els.signupError.textContent = msg;
+        els.signupError.classList.remove('hidden');
+        showToast(msg, true);
         return;
       }
-      await upsertProfile({ user_id: userId, sex, default_bodyweight: bw });
+      await upsertProfile({ user_id: userId, sex, default_bodyweight: 70 });
       setActiveUserId(userId);
       els.onboardUserId.value = '';
       await loadActiveUser();
       showToast(`ID「${userId}」を新規登録しました`);
     } catch (err) {
-      showToast(`登録エラー: ${err.message}`, true);
+      const isDuplicate = err.code === '23505' || String(err.message).toLowerCase().includes('duplicate');
+      const msg = isDuplicate
+        ? `ID「${userId}」はすでに使われています。`
+        : `登録エラー: ${err.message}`;
+      els.signupError.textContent = msg;
+      els.signupError.classList.remove('hidden');
+      showToast(msg, true);
     }
   });
 
@@ -553,9 +571,8 @@ function initEvents() {
     e.preventDefault();
     const userId = els.settingUserId.value.trim();
     const sex = els.settingSex.value;
-    const bw = Number(els.settingBw.value);
     try {
-      await upsertProfile({ user_id: userId, sex, default_bodyweight: bw });
+      await upsertProfile({ user_id: userId, sex, default_bodyweight: 70 });
       setActiveUserId(userId);
       await loadActiveUser();
       showToast(`プロフィール (${userId}) を保存しました`);
