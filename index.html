@@ -19,15 +19,15 @@
       </div>
       <div class="header-status">
         <span id="mode-badge" class="badge badge-demo">ローカルデモ</span>
-        <button id="user-pill" class="user-pill hidden" type="button" title="ユーザー切替・プロフィール設定">
+        <button id="user-pill" class="user-pill hidden" type="button" title="ユーザー設定">
           <span id="user-pill-text">ID: -</span>
         </button>
+        <button id="header-logout-btn" class="btn btn-secondary btn-sm hidden" type="button">ログアウト</button>
       </div>
     </div>
     <nav class="main-nav" aria-label="メインナビゲーション">
       <button class="nav-btn active" data-tab="log" type="button">記録する</button>
       <button class="nav-btn" data-tab="chart" type="button">グラフ・履歴</button>
-      <button class="nav-btn" data-tab="admin" type="button">管理者</button>
       <button class="nav-btn" data-tab="settings" type="button">設定 / Supabase</button>
     </nav>
   </header>
@@ -36,15 +36,31 @@
     <!-- Toast notification -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    <!-- Onboarding / User ID Selection Modal -->
+    <!-- Onboarding / Auth Selection Panel -->
     <section id="onboarding-panel" class="card onboarding-card hidden">
-      <h2>はじめに：ユーザーIDを設定してください</h2>
-      <p class="muted">
-        ご自身で決めたユーザーIDを入力してください。すでに同じIDが登録されている場合は、そのデータを引き継いで開きます。
-      </p>
-      <form id="onboarding-form" class="form-grid">
+      <h2>BIG3 1RM &amp; IPF GL トラッカー</h2>
+      <p class="muted">まずは「新規登録」または「ログイン」を選択してください。</p>
+
+      <div class="lift-selector" id="auth-mode-selector" style="grid-template-columns: 1fr 1fr; margin-bottom: 1rem;">
+        <button type="button" class="lift-btn active" data-auth-mode="login">ログイン</button>
+        <button type="button" class="lift-btn" data-auth-mode="signup">新規登録</button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="login-form" class="form-grid single">
         <div class="form-group">
-          <label for="onboard-user-id">ユーザーID（半角英数字・記号推奨）</label>
+          <label for="login-user-id">登録済みのユーザーID</label>
+          <input id="login-user-id" type="text" required pattern="[A-Za-z0-9_\-]{2,32}" placeholder="例: tanaka_01" />
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" style="width: 100%;">ログインして始める</button>
+        </div>
+      </form>
+
+      <!-- Signup Form -->
+      <form id="signup-form" class="form-grid hidden">
+        <div class="form-group full-width">
+          <label for="onboard-user-id">新しいユーザーID（半角英数字・記号 2〜32文字）</label>
           <input id="onboard-user-id" type="text" required pattern="[A-Za-z0-9_\-]{2,32}" placeholder="例: tanaka_01" />
         </div>
         <div class="form-group">
@@ -59,7 +75,7 @@
           <input id="onboard-bw" type="number" step="0.1" min="25" max="300" required placeholder="例: 74.0" />
         </div>
         <div class="form-actions full-width">
-          <button type="submit" class="btn btn-primary">このIDで始める</button>
+          <button type="submit" class="btn btn-primary" style="width: 100%;">このIDで新規登録する</button>
         </div>
       </form>
     </section>
@@ -244,99 +260,7 @@
       </div>
     </section>
 
-    <!-- TAB 3: Admin Dashboard -->
-    <section id="tab-admin" class="tab-panel">
-      <div id="admin-login-card" class="card narrow">
-        <h2>管理者ログイン</h2>
-        <p class="muted small">
-          Supabase Auth に登録された管理者アカウントでログインすると、全ユーザーの記録・グラフを閲覧できます。
-        </p>
-        <div id="admin-demo-hint" class="alert hidden">
-          <strong>ローカルデモモード中：</strong> <code>admin@demo.local</code> / <code>admin1234</code> でログインできます。
-        </div>
-        <form id="admin-login-form" class="form-grid single">
-          <div class="form-group">
-            <label for="admin-email">メールアドレス</label>
-            <input id="admin-email" type="email" required placeholder="admin@example.com" />
-          </div>
-          <div class="form-group">
-            <label for="admin-password">パスワード</label>
-            <input id="admin-password" type="password" required placeholder="••••••••" />
-          </div>
-          <button type="submit" class="btn btn-primary">管理者としてログイン</button>
-        </form>
-      </div>
-
-      <div id="admin-dashboard" class="hidden">
-        <div class="card">
-          <div class="card-header wrap">
-            <div>
-              <h2>管理者ダッシュボード</h2>
-              <p class="muted small">ログイン中: <span id="admin-email-display"></span></p>
-            </div>
-            <div class="btn-group">
-              <button id="admin-refresh-btn" type="button" class="btn btn-secondary btn-sm">再読み込み</button>
-              <button id="admin-export-csv-btn" type="button" class="btn btn-secondary btn-sm">全データCSV出力</button>
-              <button id="admin-logout-btn" type="button" class="btn btn-danger btn-sm">ログアウト</button>
-            </div>
-          </div>
-
-          <h3>登録ユーザー一覧</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>ユーザーID</th>
-                  <th>性別</th>
-                  <th>基準体重</th>
-                  <th>記録数</th>
-                  <th>最新 SQ 推定</th>
-                  <th>最新 BP 推定</th>
-                  <th>最新 DL 推定</th>
-                  <th>最高 IPF GL</th>
-                  <th>詳細</th>
-                </tr>
-              </thead>
-              <tbody id="admin-users-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div id="admin-user-detail" class="card hidden">
-          <div class="card-header wrap">
-            <h3 id="admin-detail-title">ユーザー詳細</h3>
-            <div class="lift-selector compact" id="admin-lift-selector">
-              <button type="button" class="lift-btn active" data-lift="squat">スクワット</button>
-              <button type="button" class="lift-btn" data-lift="bench">ベンチプレス</button>
-              <button type="button" class="lift-btn" data-lift="deadlift">デッドリフト</button>
-              <button type="button" class="lift-btn" data-lift="total">3種合計 (SBD)</button>
-            </div>
-          </div>
-          <div class="chart-wrap">
-            <canvas id="admin-chart"></canvas>
-          </div>
-          <div class="table-wrap" style="margin-top: 1rem;">
-            <table>
-              <thead>
-                <tr>
-                  <th>日付</th>
-                  <th>種目</th>
-                  <th>第1セット</th>
-                  <th>推定1RM</th>
-                  <th>実測1RM</th>
-                  <th>IPF GL</th>
-                  <th>体重</th>
-                  <th>メモ</th>
-                </tr>
-              </thead>
-              <tbody id="admin-detail-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 4: Settings & Supabase -->
+    <!-- TAB 3: Settings & Supabase -->
     <section id="tab-settings" class="tab-panel">
       <div class="two-col">
         <div class="card">
