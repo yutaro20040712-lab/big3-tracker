@@ -533,3 +533,14 @@ body.auth-required .tab-panel {
 .toast.error {
   border-color: var(--danger);
 }
+
+.form-error {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
