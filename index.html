@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BIG3 1RM &amp; IPF GL トラッカー</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-icon">🏋️</span>
+        <div>
+          <h1>BIG3 1RM &amp; IPF GL</h1>
+          <p class="subtitle">ノーギア (Classic) 記録・推定1RM・IPFポイント管理</p>
+        </div>
+      </div>
+      <div class="header-status">
+        <span id="mode-badge" class="badge badge-demo">ローカルデモ</span>
+        <button id="user-pill" class="user-pill hidden" type="button" title="ユーザー切替・プロフィール設定">
+          <span id="user-pill-text">ID: -</span>
+        </button>
+      </div>
+    </div>
+    <nav class="main-nav" aria-label="メインナビゲーション">
+      <button class="nav-btn active" data-tab="log" type="button">記録する</button>
+      <button class="nav-btn" data-tab="chart" type="button">グラフ・履歴</button>
+      <button class="nav-btn" data-tab="admin" type="button">管理者</button>
+      <button class="nav-btn" data-tab="settings" type="button">設定 / Supabase</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- Toast notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Onboarding / User ID Selection Modal -->
+    <section id="onboarding-panel" class="card onboarding-card hidden">
+      <h2>はじめに：ユーザーIDを設定してください</h2>
+      <p class="muted">
+        ご自身で決めたユーザーIDを入力してください。すでに同じIDが登録されている場合は、そのデータを引き継いで開きます。
+      </p>
+      <form id="onboarding-form" class="form-grid">
+        <div class="form-group">
+          <label for="onboard-user-id">ユーザーID（半角英数字・記号推奨）</label>
+          <input id="onboard-user-id" type="text" required pattern="[A-Za-z0-9_\-]{2,32}" placeholder="例: tanaka_01" />
+        </div>
+        <div class="form-group">
+          <label for="onboard-sex">性別（IPF GL係数用）</label>
+          <select id="onboard-sex" required>
+            <option value="male">男性 (Male)</option>
+            <option value="female">女性 (Female)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="onboard-bw">現在の体重 (kg)</label>
+          <input id="onboard-bw" type="number" step="0.1" min="25" max="300" required placeholder="例: 74.0" />
+        </div>
+        <div class="form-actions full-width">
+          <button type="submit" class="btn btn-primary">このIDで始める</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- TAB 1: Log Workout -->
+    <section id="tab-log" class="tab-panel active">
+      <div class="two-col">
+        <div class="card">
+          <div class="card-header">
+            <h2>トレーニング記録</h2>
+            <span id="formula-badge" class="badge badge-info">Epley式</span>
+          </div>
+
+          <form id="log-form" class="form-grid">
+            <div class="form-group">
+              <label for="log-date">日付</label>
+              <input id="log-date" type="date" required />
+            </div>
+
+            <div class="form-group">
+              <label for="log-bw">当日の体重 (kg)</label>
+              <input id="log-bw" type="number" step="0.1" min="25" max="300" required />
+            </div>
+
+            <div class="form-group full-width">
+              <label>種目を選択</label>
+              <div class="lift-selector" role="radiogroup" aria-label="種目">
+                <button type="button" class="lift-btn active" data-lift="squat">スクワット (SQ)</button>
+                <button type="button" class="lift-btn" data-lift="bench">ベンチプレス (BP)</button>
+                <button type="button" class="lift-btn" data-lift="deadlift">デッドリフト (DL)</button>
+              </div>
+              <input id="log-lift" type="hidden" value="squat" />
+            </div>
+
+            <div class="set1-box full-width">
+              <div class="set1-title">
+                <strong>第1セット（トップセット）</strong>
+                <span class="muted small">このセットから推定1RMとIPF GLを算出します</span>
+              </div>
+              <div class="form-grid three-col">
+                <div class="form-group">
+                  <label for="set1-weight">重量 (kg)</label>
+                  <input id="set1-weight" type="number" step="0.5" min="1" max="600" required placeholder="120" />
+                </div>
+                <div class="form-group">
+                  <label for="set1-reps">回数 (reps)</label>
+                  <input id="set1-reps" type="number" step="1" min="1" max="50" required placeholder="5" />
+                </div>
+                <div class="form-group">
+                  <label for="set1-rpe">RPE（任意）</label>
+                  <select id="set1-rpe">
+                    <option value="">指定なし (限界換算)</option>
+                    <option value="10">10 (限界 / 0 RIR)</option>
+                    <option value="9.5">9.5 (あと0.5回)</option>
+                    <option value="9">9 (あと1回)</option>
+                    <option value="8.5">8.5 (あと1.5回)</option>
+                    <option value="8">8 (あと2回)</option>
+                    <option value="7.5">7.5 (あと2.5回)</option>
+                    <option value="7">7 (あと3回)</option>
+                    <option value="6.5">6.5 (あと3.5回)</option>
+                    <option value="6">6 (あと4回)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group full-width">
+              <div class="extra-sets-header">
+                <label>2セット目以降の記録（任意）</label>
+                <button id="add-set-btn" type="button" class="btn btn-secondary btn-sm">＋ セット追加</button>
+              </div>
+              <div id="extra-sets-container" class="extra-sets-list"></div>
+            </div>
+
+            <div class="form-group">
+              <label for="log-actual-1rm">実測1RM (kg・任意)</label>
+              <input id="log-actual-1rm" type="number" step="0.5" min="1" max="600" placeholder="1RM挑戦日に入力" />
+            </div>
+
+            <div class="form-group">
+              <label for="log-notes">メモ（任意）</label>
+              <input id="log-notes" type="text" maxlength="200" placeholder="例: フォーム良好 / ベルトあり" />
+            </div>
+
+            <div class="form-actions full-width">
+              <button type="submit" class="btn btn-primary">この内容で記録を保存</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Live Preview Card -->
+        <aside class="card preview-card">
+          <h2>リアルタイム計算プレビュー</h2>
+          <p class="muted small" id="preview-formula-desc">
+            スクワット・デッドリフトは Epley式、ベンチプレスは O'Conner式で計算します。
+          </p>
+
+          <div class="kpi-stack">
+            <div class="kpi-box">
+              <span class="kpi-label">推定 1RM</span>
+              <span id="preview-est-1rm" class="kpi-value">-- kg</span>
+            </div>
+            <div class="kpi-box highlight">
+              <span class="kpi-label">IPF GL ポイント（ノーギア）</span>
+              <span id="preview-ipf-gl" class="kpi-value">-- pt</span>
+            </div>
+          </div>
+
+          <div class="formula-note">
+            <h3>計算仕様</h3>
+            <ul>
+              <li><strong>ベンチプレス</strong>：O'Conner式 $w \times (1 + r / 40)$</li>
+              <li><strong>スクワット / デッドリフト</strong>：Epley式 $w \times (1 + r / 30)$</li>
+              <li><strong>1レップ時</strong>：係数計算せず挙上重量そのままを1RMとします</li>
+              <li><strong>IPF GL</strong>：Classic (ノーギア) 係数を使用（BPはベンチ単体係数、SQ/DLは3種目係数で単体スコア化）</li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: Charts & History -->
+    <section id="tab-chart" class="tab-panel">
+      <div class="card">
+        <div class="card-header wrap">
+          <h2>推移グラフ・履歴</h2>
+          <div class="lift-selector compact" id="chart-lift-selector">
+            <button type="button" class="lift-btn active" data-lift="squat">スクワット</button>
+            <button type="button" class="lift-btn" data-lift="bench">ベンチプレス</button>
+            <button type="button" class="lift-btn" data-lift="deadlift">デッドリフト</button>
+            <button type="button" class="lift-btn" data-lift="total">3種合計 (SBD)</button>
+          </div>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi-mini">
+            <span class="kpi-label">最新 推定1RM</span>
+            <span id="stat-latest-est" class="kpi-value-sm">--</span>
+          </div>
+          <div class="kpi-mini">
+            <span class="kpi-label">最高 実測1RM</span>
+            <span id="stat-best-actual" class="kpi-value-sm">--</span>
+          </div>
+          <div class="kpi-mini">
+            <span class="kpi-label">最高 IPF GL</span>
+            <span id="stat-best-ipf" class="kpi-value-sm">--</span>
+          </div>
+          <div class="kpi-mini">
+            <span class="kpi-label">直近の推定 vs 実測</span>
+            <span id="stat-diff" class="kpi-value-sm">--</span>
+          </div>
+        </div>
+
+        <div class="chart-wrap">
+          <canvas id="progress-chart"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>記録一覧</h3>
+          <span id="history-count" class="muted small">0件</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead id="history-thead">
+              <tr>
+                <th>日付</th>
+                <th>第1セット</th>
+                <th>総セット数</th>
+                <th>推定1RM</th>
+                <th>実測1RM</th>
+                <th>IPF GL</th>
+                <th>体重</th>
+                <th>メモ</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Admin Dashboard -->
+    <section id="tab-admin" class="tab-panel">
+      <div id="admin-login-card" class="card narrow">
+        <h2>管理者ログイン</h2>
+        <p class="muted small">
+          Supabase Auth に登録された管理者アカウントでログインすると、全ユーザーの記録・グラフを閲覧できます。
+        </p>
+        <div id="admin-demo-hint" class="alert hidden">
+          <strong>ローカルデモモード中：</strong> <code>admin@demo.local</code> / <code>admin1234</code> でログインできます。
+        </div>
+        <form id="admin-login-form" class="form-grid single">
+          <div class="form-group">
+            <label for="admin-email">メールアドレス</label>
+            <input id="admin-email" type="email" required placeholder="admin@example.com" />
+          </div>
+          <div class="form-group">
+            <label for="admin-password">パスワード</label>
+            <input id="admin-password" type="password" required placeholder="••••••••" />
+          </div>
+          <button type="submit" class="btn btn-primary">管理者としてログイン</button>
+        </form>
+      </div>
+
+      <div id="admin-dashboard" class="hidden">
+        <div class="card">
+          <div class="card-header wrap">
+            <div>
+              <h2>管理者ダッシュボード</h2>
+              <p class="muted small">ログイン中: <span id="admin-email-display"></span></p>
+            </div>
+            <div class="btn-group">
+              <button id="admin-refresh-btn" type="button" class="btn btn-secondary btn-sm">再読み込み</button>
+              <button id="admin-export-csv-btn" type="button" class="btn btn-secondary btn-sm">全データCSV出力</button>
+              <button id="admin-logout-btn" type="button" class="btn btn-danger btn-sm">ログアウト</button>
+            </div>
+          </div>
+
+          <h3>登録ユーザー一覧</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ユーザーID</th>
+                  <th>性別</th>
+                  <th>基準体重</th>
+                  <th>記録数</th>
+                  <th>最新 SQ 推定</th>
+                  <th>最新 BP 推定</th>
+                  <th>最新 DL 推定</th>
+                  <th>最高 IPF GL</th>
+                  <th>詳細</th>
+                </tr>
+              </thead>
+              <tbody id="admin-users-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="admin-user-detail" class="card hidden">
+          <div class="card-header wrap">
+            <h3 id="admin-detail-title">ユーザー詳細</h3>
+            <div class="lift-selector compact" id="admin-lift-selector">
+              <button type="button" class="lift-btn active" data-lift="squat">スクワット</button>
+              <button type="button" class="lift-btn" data-lift="bench">ベンチプレス</button>
+              <button type="button" class="lift-btn" data-lift="deadlift">デッドリフト</button>
+              <button type="button" class="lift-btn" data-lift="total">3種合計 (SBD)</button>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="admin-chart"></canvas>
+          </div>
+          <div class="table-wrap" style="margin-top: 1rem;">
+            <table>
+              <thead>
+                <tr>
+                  <th>日付</th>
+                  <th>種目</th>
+                  <th>第1セット</th>
+                  <th>推定1RM</th>
+                  <th>実測1RM</th>
+                  <th>IPF GL</th>
+                  <th>体重</th>
+                  <th>メモ</th>
+                </tr>
+              </thead>
+              <tbody id="admin-detail-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Settings & Supabase -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="two-col">
+        <div class="card">
+          <h2>ユーザー設定・ID切替</h2>
+          <form id="profile-form" class="form-grid single">
+            <div class="form-group">
+              <label for="setting-user-id">ユーザーID</label>
+              <input id="setting-user-id" type="text" required pattern="[A-Za-z0-9_\-]{2,32}" />
+              <span class="muted small">別のIDを入力して保存すると、そのユーザーの記録に切り替わります。</span>
+            </div>
+            <div class="form-group">
+              <label for="setting-sex">性別</label>
+              <select id="setting-sex">
+                <option value="male">男性 (Male)</option>
+                <option value="female">女性 (Female)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="setting-bw">基準体重 (kg)</label>
+              <input id="setting-bw" type="number" step="0.1" min="25" max="300" required />
+            </div>
+            <button type="submit" class="btn btn-primary">プロフィールを保存 / 切替</button>
+          </form>
+
+          <hr class="divider" />
+          <div class="demo-actions">
+            <h3>動作確認用サンプルデータ</h3>
+            <p class="muted small">グラフや管理者画面の表示をすぐに試したい場合はサンプル記録を追加できます。</p>
+            <button id="seed-demo-btn" type="button" class="btn btn-secondary">サンプルデータを追加</button>
+          </div>
+        </div>
+
+        <div class="card" id="supabase-settings-card">
+          <h2>Supabase 接続設定</h2>
+          <p id="supabase-locked-note" class="alert hidden">
+            <code>js/config.js</code> の公開設定により Supabase に接続されています。
+          </p>
+          <p class="muted small" id="supabase-manual-desc">
+            <code>supabase_schema.sql</code> をSupabaseのSQL Editorで実行後、Project URL と anon key を入力してください。未入力の場合はブラウザ内のローカルデモモードで動作します。
+          </p>
+          <form id="supabase-form" class="form-grid single">
+            <div class="form-group">
+              <label for="sb-url">Supabase Project URL</label>
+              <input id="sb-url" type="url" placeholder="https://xxxxx.supabase.co" />
+            </div>
+            <div class="form-group">
+              <label for="sb-key">Supabase Anon Public Key</label>
+              <input id="sb-key" type="password" placeholder="eyJhbGciOi..." />
+            </div>
+            <div class="btn-group">
+              <button type="submit" class="btn btn-primary">接続設定を保存</button>
+              <button id="sb-clear-btn" type="button" class="btn btn-secondary">ローカルモードに戻す</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
