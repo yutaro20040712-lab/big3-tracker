@@ -7,7 +7,6 @@ const CONFIG_KEY = 'big3_supabase_config';
 const ACTIVE_USER_KEY = 'big3_active_user_id';
 const LOCAL_PROFILES_KEY = 'big3_local_profiles';
 const LOCAL_LOGS_KEY = 'big3_local_logs';
-const LOCAL_ADMIN_KEY = 'big3_local_admin_session';
 
 let supabaseClient = null;
 let lastConfigSignature = '';
@@ -180,82 +179,4 @@ export async function deleteLog(logId) {
     LOCAL_LOGS_KEY,
     logs.filter((l) => l.id !== logId)
   );
-}
-
-// --- Admin Auth & Queries ---
-export async function getAdminSession() {
-  const client = getClient();
-  if (client) {
-    const { data, error } = await client.auth.getSession();
-    if (error || !data.session) return null;
-    const { data: adminRow } = await client
-      .from('admin_users')
-      .select('auth_uid, email')
-      .eq('auth_uid', data.session.user.id)
-      .maybeSingle();
-    if (!adminRow) return null;
-    return { email: data.session.user.email, uid: data.session.user.id };
-  }
-  return readLocal(LOCAL_ADMIN_KEY, null);
-}
-
-export async function adminSignIn(email, password) {
-  const client = getClient();
-  if (client) {
-    const { data, error } = await client.auth.signInWithPassword({ email, password });
-    if (error) throw error;
-    const { data: adminRow, error: adminErr } = await client
-      .from('admin_users')
-      .select('auth_uid, email')
-      .eq('auth_uid', data.user.id)
-      .maybeSingle();
-    if (adminErr || !adminRow) {
-      await client.auth.signOut();
-      throw new Error('このアカウントは管理者テーブル (admin_users) に登録されていません。');
-    }
-    return { email: data.user.email, uid: data.user.id };
-  }
-  // Local demo admin login
-  if (email === 'admin@demo.local' && password === 'admin1234') {
-    const session = { email, uid: 'local-admin' };
-    writeLocal(LOCAL_ADMIN_KEY, session);
-    return session;
-  }
-  throw new Error('ローカルデモモードの管理者アカウントは admin@demo.local / admin1234 です。');
-}
-
-export async function adminSignOut() {
-  const client = getClient();
-  if (client) {
-    await client.auth.signOut();
-    return;
-  }
-  localStorage.removeItem(LOCAL_ADMIN_KEY);
-}
-
-export async function adminListAllProfiles() {
-  const client = getClient();
-  if (client) {
-    const { data, error } = await client
-      .from('profiles')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (error) throw error;
-    return data || [];
-  }
-  const profiles = readLocal(LOCAL_PROFILES_KEY, {});
-  return Object.values(profiles);
-}
-
-export async function adminListAllLogs() {
-  const client = getClient();
-  if (client) {
-    const { data, error } = await client
-      .from('workout_logs')
-      .select('*')
-      .order('workout_date', { ascending: true });
-    if (error) throw error;
-    return data || [];
-  }
-  return readLocal(LOCAL_LOGS_KEY, []);
 }
